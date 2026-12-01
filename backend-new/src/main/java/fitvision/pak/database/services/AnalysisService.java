@@ -119,10 +119,19 @@ public class AnalysisService {
         AnalysisTaskEntity task = repository.findById(id)
             .orElseThrow(() -> new TaskNotFoundException("Task not found with id: " + id));
 
+        Object parsedResult = null;
+        if (task.getResultJson() != null) {
+            try {
+                parsedResult = objectMapper.readValue(task.getResultJson(), Object.class);
+            } catch (Exception e) {
+                parsedResult = task.getResultJson();
+            }
+        }
+
         return new AnalysisDetailsResponse(
             task.getId(),
             task.getStatus(),
-            task.getResultJson(),
+            parsedResult,
             task.getErrorMessage()
         );
     }

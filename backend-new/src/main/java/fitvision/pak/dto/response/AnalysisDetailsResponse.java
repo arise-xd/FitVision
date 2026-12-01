@@ -6,6 +6,6 @@ import java.util.UUID;
 public record AnalysisDetailsResponse(
     UUID id,
     AnalysisStatus status,
-    String resultJson,
+    Object resultJson,
     String errorMessage
 ) {}

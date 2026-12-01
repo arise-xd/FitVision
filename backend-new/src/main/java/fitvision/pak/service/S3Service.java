@@ -22,7 +22,7 @@ public class S3Service {
         this.presigner = presigner;
     }
 
-    public String generateDownloadUrl(String videoKey) {
+    public PresignedUrl generateDownloadUrl(String videoKey) {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
             .bucket(bucket)
             .key(videoKey)
@@ -33,7 +33,9 @@ public class S3Service {
             .getObjectRequest(getObjectRequest)
             .build();
 
-        return presigner.presignGetObject(presignRequest).url().toString();
+        return new PresignedUrl(
+            presigner.presignGetObject(presignRequest).url().toString(),
+            Instant.now().plus(Duration.ofMinutes(15)));
     }
 
     public PresignedUrl generateUploadUrl(String videoKey) {

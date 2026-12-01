@@ -2,6 +2,7 @@ package fitvision.pak.database.entity;
 
 import fitvision.pak.model.AnalysisStatus;
 import fitvision.pak.model.Exercise;
+import fitvision.pak.model.TrackedSide;
 import fitvision.pak.model.ViewType;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -62,16 +63,28 @@ public class AnalysisTaskEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Getter
+    @Setter
+    @Column(name = "tracked_side", length = 10)
+    private TrackedSide trackedSide;
+
     // Empty constructor for Hibernate
     public AnalysisTaskEntity() {}
 
     // Constructor for creating new task
-    public AnalysisTaskEntity(UUID id, Exercise exercise, ViewType view, String videoKey, AnalysisStatus status) {
+    public AnalysisTaskEntity(UUID id,
+                              Exercise exercise,
+                              ViewType view,
+                              String videoKey,
+                              AnalysisStatus status,
+                              TrackedSide trackedSide) {
         this.id = id;
         this.exercise = exercise;
         this.view = view;
         this.videoKey = videoKey;
         this.status = status;
+        this.trackedSide = trackedSide;
     }
 
 }

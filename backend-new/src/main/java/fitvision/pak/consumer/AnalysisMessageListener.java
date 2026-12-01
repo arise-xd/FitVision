@@ -35,12 +35,13 @@ public class AnalysisMessageListener {
             return;
         }
 
-        String videoUrl = s3Service.generateDownloadUrl(message.videoKey());
+        String videoUrl = s3Service.generateDownloadUrl(message.videoKey()).url();
 
         MlAnalysisRequest mlRequest = new MlAnalysisRequest(
             message.analysisId(),
-            message.exercise().name(),
-            message.view().name(),
+            message.exercise(),
+            message.view(),
+            message.trackedSide(),
             videoUrl
         );
 

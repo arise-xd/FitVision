@@ -1,10 +1,14 @@
 package fitvision.pak.dto.requests;
 
+import fitvision.pak.model.Exercise;
+import fitvision.pak.model.TrackedSide;
+import fitvision.pak.model.ViewType;
 import java.util.UUID;
 
 public record MlAnalysisRequest(
     UUID analysisId,
-    String exercise,
-    String view,
+    Exercise exercise,
+    ViewType view,
+    TrackedSide trackedSide,
     String videoUrl
 ) {}

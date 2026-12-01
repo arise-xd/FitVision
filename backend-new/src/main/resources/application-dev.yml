@@ -33,3 +33,4 @@ aws:
 ml:
   api:
     url: http://localhost:8000
+    token: super-secret-internal-token

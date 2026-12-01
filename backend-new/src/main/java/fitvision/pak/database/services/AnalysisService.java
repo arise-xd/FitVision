@@ -1,6 +1,8 @@
 package fitvision.pak.database.services;
 
+import fitvision.pak.dto.requests.MlResultCallback;
 import fitvision.pak.dto.response.AnalysisDetailsResponse;
+import fitvision.pak.dto.response.VideoUrlResponse;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import fitvision.pak.database.entity.AnalysisTaskEntity;
@@ -45,7 +47,8 @@ public class AnalysisService {
             request.exercise(),
             request.view(),
             request.videoKey(),
-            AnalysisStatus.QUEUED
+            AnalysisStatus.QUEUED,
+            request.trackedSide()
         );
         AnalysisTaskEntity savedEntity = repository.save(entity);
 
@@ -76,7 +79,8 @@ public class AnalysisService {
             task.getId(),
             task.getVideoKey(),
             task.getExercise(),
-            task.getView()
+            task.getView(),
+            task.getTrackedSide()
         );
 
         // save in Transactional Outbox
@@ -130,5 +134,39 @@ public class AnalysisService {
         task.setStatus(AnalysisStatus.FAILED);
         task.setErrorMessage(errorMessage);
         repository.save(task);
+    }
+
+    @Transactional
+    public void processMlCallback(UUID id, MlResultCallback callback) {
+        AnalysisTaskEntity task = repository.findById(id)
+            .orElseThrow(() -> new TaskNotFoundException("Task not found"));
+
+        if (task.getStatus() == AnalysisStatus.DONE || task.getStatus() == AnalysisStatus.FAILED) {
+            return;
+        }
+
+        if ("DONE".equals(callback.status())) {
+            try {
+                task.setResultJson(objectMapper.writeValueAsString(callback));
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to serialize result", e);
+            }
+            task.setStatus(AnalysisStatus.DONE);
+        } else {
+            task.setStatus(AnalysisStatus.FAILED);
+            if (callback.error() != null) {
+                task.setErrorMessage(callback.error().message());
+            }
+        }
+        repository.save(task);
+    }
+
+    @Transactional(readOnly = true)
+    public VideoUrlResponse getFreshVideoUrl(UUID id) {
+        AnalysisTaskEntity task = repository.findById(id)
+            .orElseThrow(() -> new TaskNotFoundException("Task not found"));
+
+        S3Service.PresignedUrl presigned = s3Service.generateDownloadUrl(task.getVideoKey());
+        return new VideoUrlResponse(presigned.url(), presigned.expiresAt());
     }
 }

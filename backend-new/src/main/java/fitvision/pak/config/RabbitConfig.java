@@ -12,11 +12,6 @@ public class RabbitConfig {
     public static final String ANALYSIS_QUEUE = "analysis_queue";
     public static final String ANALYSIS_DLQ = "analysis_dlq";
 
-//    @Bean
-//    public Queue analysisQueue() {
-//        return new Queue(ANALYSIS_QUEUE, true);
-//    }
-
     @Bean
     public Queue analysisQueue() {
         return QueueBuilder.durable(ANALYSIS_QUEUE)

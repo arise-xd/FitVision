@@ -20,6 +20,10 @@ spring:
           initial-interval: 3s
           max-attempts: 3 # 1 tried + 2 retried
           multiplier: 2.0
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     host: localhost
     port: 5672
     username: fitvision_user

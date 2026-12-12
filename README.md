@@ -17,21 +17,28 @@ The components are being developed separately. The complete mobile-backend-ML wo
 - Frame numbers and timestamps for the start, bottom, and end of each detected repetition.
 - Automated Python tests.
 - A Java/Spring Boot backend with an analysis creation API and S3-compatible upload URL generation.
-- A local MinIO configuration.
-- GitHub Actions for Python checks and backend builds.
+- Video upload confirmation endpoint.
+- PostgreSQL database for storing analysis tasks.
+- RabbitMQ integration with the Transactional Outbox pattern.
+- Local Docker Compose configuration for MinIO, PostgreSQL and RabbitMQ.
+- Flutter application with video recording, gallery selection and analysis result screens using mock API responses.
+- GitHub Actions for Python checks, backend builds, Flutter tests and Android APK builds.
 
 ### In Progress
 
-- Testing repetition detection on real videos and improving landmark preprocessing.
+- Testing repetition detection on real videos.
+- Pose filtering and preprocessing of unreliable landmarks — [PR #28](https://github.com/arise-xd/FitVision/pull/28).
 - Front-view squat repetition detection.
-- PostgreSQL persistence and RabbitMQ integration — [PR #23](https://github.com/arise-xd/FitVision/pull/23).
-- Flutter interface with mock API responses and Flutter CI checks — [PR #25](https://github.com/arise-xd/FitVision/pull/25).
-- Agreement on the shared analysis result format and component integration.
+- Backend integration with the ML service — [PR #36](https://github.com/arise-xd/FitVision/pull/36).
+- Implementation of the ML service API using FastAPI.
+- Agreement on the shared analysis result format and API contracts.
 
 ### Next Steps
 
-- Improve handling of noisy and missing landmarks.
-- Connect the application, backend, and Python processing pipeline.
+- Integrate pose filtering into squat repetition detection.
+- Test communication between the backend and the ML service.
+- Connect the Flutter application to the backend API.
+- Test the complete video analysis workflow on a mobile device.
 - Prepare labeled data and train models for predefined technique errors.
 
 ## ML Processing
@@ -45,9 +52,10 @@ Strong motion blur may produce landmark jumps and false repetitions. The current
 ## Technologies
 
 - ML: Python 3.11, OpenCV, MediaPipe, NumPy.
-- Backend: Java 17, Spring Boot, Gradle, S3-compatible storage.
-- Mobile application: Flutter and Dart, currently in development.
-- Infrastructure in development: PostgreSQL and RabbitMQ.
+- ML service (in development): FastAPI, Pydantic, SQLite.
+- Backend: Java 17, Spring Boot, Gradle, Spring Data JPA.
+- Frontend: Flutter, Dart.
+- Infrastructure: PostgreSQL, RabbitMQ, MinIO, Docker Compose.
 - Development tools: uv, pytest, Ruff, GitHub Actions.
 
 ## Repository Structure
@@ -57,11 +65,19 @@ fitvision_ml/
 ├── core/              # Shared video and pose processing
 └── squat/
     ├── side/          # Side-view analysis
-    └── front/         # Front-view analysis
+    └── front/         # Front-view analysis (in development)
 
 scripts/               # Model download and pose inspection
 tests/                 # Python tests
+
 backend-new/           # Spring Boot backend and local infrastructure
+
+lib/                   # Flutter application source code
+test/                  # Flutter tests
+android/               # Android platform configuration
+web/                   # Web platform configuration
+windows/               # Windows platform configuration
+
 .github/workflows/     # CI configuration
 ```
 
@@ -99,6 +115,44 @@ The command prints the number of completed repetitions and their start, bottom, 
 
 Videos and model files are stored locally and are not included in the repository.
 
+## Run the Backend
+
+Install Java 17 and Docker with Docker Compose.
+
+Start the local infrastructure:
+
+```bash
+cd backend-new
+docker compose up -d
+```
+
+Open the MinIO console at http://localhost:9011 and create the `fitvision-uploads` bucket.
+
+Start the Spring Boot application:
+
+```bash
+# macOS / Linux
+bash gradlew bootRun
+
+# Windows
+gradlew.bat bootRun
+```
+
+The backend runs at http://localhost:8080.
+
+## Run the Mobile Application
+
+Install the Flutter SDK and connect an Android device or start an emulator.
+
+From the repository root, run:
+
+```bash
+flutter pub get
+flutter run
+```
+
+The application currently uses mock API responses.
+
 ## Development Checks
 
 ```bash
@@ -116,8 +170,13 @@ bash gradlew build
 # Windows
 gradlew.bat build
 ```
+Flutter checks, from the repository root:
 
-Backend runtime requires local infrastructure configuration. The PostgreSQL/RabbitMQ setup is currently being completed in PR #23.
+```bash
+flutter analyze
+flutter test
+flutter build apk --debug
+```
 
 ## Project Links
 

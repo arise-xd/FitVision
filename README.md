@@ -183,3 +183,4 @@ flutter build apk --debug
 - [Project Vision](https://github.com/arise-xd/FitVision/wiki/Project-Vision)
 - [Development Board](https://github.com/users/arise-xd/projects/1)
 - [Wiki](https://github.com/arise-xd/FitVision/wiki)
+- [Software Requirements Specification](docs/SRS.md)

@@ -4,9 +4,12 @@ version = "0.1.0"
 description = "Video-based exercise technique analysis"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "joblib>=1.6.0",
     "mediapipe==0.10.33",
     "numpy>=1.26,<2",
     "opencv-contrib-python>=4.10,<4.12",
+    "pandas>=3.0.6",
+    "scikit-learn>=1.9.1",
 ]
 
 [dependency-groups]

@@ -29,7 +29,7 @@ spring:
     username: fitvision_user
     password: fitvision_password
 aws:
-  endpoint: http://localhost:9010
+  endpoint: https://onstage-outgrow-ferocious.ngrok-free.dev # for ngrok
   access-key: admin
   secret-key: admin123
   bucket: fitvision-uploads

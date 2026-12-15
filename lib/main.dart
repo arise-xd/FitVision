@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'models.dart';
 import 'mock_api_service.dart';
+import 'analysis_api_service.dart';
 import 'camera_screen.dart';
 import 'app_theme.dart';
 
@@ -32,7 +33,15 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const _backendUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://onstage-outgrow-ferocious.ngrok-free.dev',
+  );
+  final AnalysisApiService? _api = _backendUrl.isEmpty
+      ? null
+      : AnalysisApiService(Uri.parse(_backendUrl));
   String selectedView = 'front';
+  String? trackedSide;
   String? selectedFilePath;
   String? selectedFileName;
   bool isUploading = false;
@@ -118,6 +127,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _showErrorSnackBar("Пожалуйста, выберите видео файл");
       return;
     }
+    final api = _api;
+    if (api != null && trackedSide == null) {
+      _showErrorSnackBar('Выберите левую или правую ногу для анализа.');
+      return;
+    }
 
     setState(() {
       isUploading = true; // блокируем повторное нажатие кнопки
@@ -125,19 +139,29 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final request = AnalysisRequest(
       videoPath: selectedFilePath!,
+      videoName: selectedFileName,
+      trackedSide: trackedSide,
       exercise: 'squat',
       view: selectedView,
     );
 
     try {
-      final analysisId = await MockApiService.submitAnalysis(request);
+      final analysisId = await (api == null
+          ? MockApiService.submitAnalysis(request)
+          : api.submitAnalysis(request));
       if (!mounted) return;
-      Navigator.push(
+      final rerecord = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
-          builder: (context) => WaitingScreen(analysisId: analysisId),
+          builder: (context) => WaitingScreen(
+            analysisId: analysisId,
+            loadStatus: api == null
+                ? MockApiService.checkStatus
+                : (id, _) => api.checkStatus(id, request),
+          ),
         ),
       );
+      if (mounted && rerecord == true) await recordVideo();
     } catch (_) {
       if (mounted) {
         _showErrorSnackBar('Не удалось запустить анализ. Попробуйте ещё раз.');
@@ -186,6 +210,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
+            if (_api != null)
+              DropdownButtonFormField<String>(
+                initialValue: trackedSide,
+                decoration: const InputDecoration(
+                  labelText: 'Нога для анализа',
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'LEFT', child: Text('Левая')),
+                  DropdownMenuItem(value: 'RIGHT', child: Text('Правая')),
+                ],
+                onChanged: isUploading
+                    ? null
+                    : (value) => setState(() => trackedSide = value),
+              ),
             const SizedBox(height: 20),
 
             FilledButton.icon(
@@ -273,7 +311,8 @@ class _WaitingScreenState extends State<WaitingScreen> {
   Timer? _timer;
   int _pollCount = 0;
   bool _polling = false;
-  String _statusText = "Загрузка видео...";
+  String _statusText = 'Готовим видео к обработке...';
+  String? _failure;
 
   @override
   void initState() {
@@ -300,8 +339,8 @@ class _WaitingScreenState extends State<WaitingScreen> {
         });
 
         if (status == 'completed') {
-          _timer?.cancel();
           final result = AnalysisResult.fromJson(response['result']);
+          _timer?.cancel();
 
           if (!mounted) return;
           Navigator.pushReplacement(
@@ -310,6 +349,14 @@ class _WaitingScreenState extends State<WaitingScreen> {
               builder: (context) => ResultScreen(result: result),
             ),
           );
+        } else if (status == 'failed') {
+          _timer?.cancel();
+          final message = response['error'];
+          setState(() {
+            _failure = message is String && message.trim().isNotEmpty
+                ? message
+                : 'Не удалось проанализировать видео.';
+          });
         }
       } catch (e) {
         if (!mounted) return;
@@ -332,24 +379,43 @@ class _WaitingScreenState extends State<WaitingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Анализ выполнения')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 24),
-            Text(
-              _statusText,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+      body: _failure != null
+          ? Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Text(_failure!, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Перезаписать видео'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 24),
+                  Text(
+                    _statusText,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Это займет несколько секунд',
+                    style: TextStyle(color: FitVisionTheme.muted),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Это займет несколько секунд',
-              style: TextStyle(color: FitVisionTheme.muted),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -408,6 +474,8 @@ class ResultScreen extends StatelessWidget {
                 'Повторения:',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
+              if (result.repetitionCount case final count?)
+                Text('Всего повторений: $count'),
               const SizedBox(height: 10),
               ListView.builder(
                 shrinkWrap: true,
@@ -426,6 +494,8 @@ class ResultScreen extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 6),
+                          if (rep.bottomSec case final bottom?)
+                            Text('Нижняя точка: ${bottom}с'),
                           if (rep.assessment != 'completed')
                             Text(
                               rep.assessment == 'not_assessable'
@@ -435,7 +505,8 @@ class ResultScreen extends StatelessWidget {
                                 color: FitVisionTheme.muted,
                               ),
                             ),
-                          if (rep.assessment == 'completed' &&
+                          if (result.hasTechniqueFeedback &&
+                              rep.assessment == 'completed' &&
                               rep.detectedErrors.isEmpty)
                             const Text(
                               '✅ Ошибки не обнаружены, продолжайте в том же духе!',

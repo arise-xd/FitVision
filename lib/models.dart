@@ -1,11 +1,15 @@
 // параметры запроса на анализ
 class AnalysisRequest {
   final String videoPath;
+  final String? videoName;
+  final String? trackedSide;
   final String exercise; // 'squat'
   final String view; // 'front' или 'side'
 
   AnalysisRequest({
     required this.videoPath,
+    this.videoName,
+    this.trackedSide,
     required this.exercise,
     required this.view,
   });
@@ -36,6 +40,7 @@ class DetectedError {
 class Repetition {
   final int index;
   final double startSec;
+  final double? bottomSec;
   final double endSec;
   final String assessment;
   final List<DetectedError> detectedErrors;
@@ -43,6 +48,7 @@ class Repetition {
   Repetition({
     required this.index,
     required this.startSec,
+    this.bottomSec,
     required this.endSec,
     required this.assessment,
     required this.detectedErrors,
@@ -57,6 +63,7 @@ class Repetition {
     return Repetition(
       index: json['index'] ?? 0,
       startSec: (json['start_sec'] as num?)?.toDouble() ?? 0.0,
+      bottomSec: (json['bottom_sec'] as num?)?.toDouble(),
       endSec: (json['end_sec'] as num?)?.toDouble() ?? 0.0,
       assessment: json['assessment'] ?? 'not_assessable',
       detectedErrors: errors,
@@ -73,6 +80,8 @@ class AnalysisResult {
   final String assessment; // completed, partial, not_assessable
   final String? reasonCode;
   final List<Repetition> repetitions;
+  final int? repetitionCount;
+  final bool hasTechniqueFeedback;
 
   AnalysisResult({
     required this.schemaVersion,
@@ -82,6 +91,8 @@ class AnalysisResult {
     required this.assessment,
     this.reasonCode,
     required this.repetitions,
+    this.repetitionCount,
+    this.hasTechniqueFeedback = true,
   });
 
   factory AnalysisResult.fromJson(Map<String, dynamic> json) {
@@ -98,6 +109,8 @@ class AnalysisResult {
       assessment: json['assessment'] ?? 'not_assessable',
       reasonCode: json['reason_code'],
       repetitions: reps,
+      repetitionCount: json['repetition_count'] as int?,
+      hasTechniqueFeedback: json['has_technique_feedback'] as bool? ?? true,
     );
   }
 }

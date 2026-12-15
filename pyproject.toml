@@ -4,9 +4,13 @@ version = "0.1.0"
 description = "Video-based exercise technique analysis"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
     "mediapipe==0.10.33",
     "numpy>=1.26,<2",
     "opencv-contrib-python>=4.10,<4.12",
+    "pydantic>=2.14.4",
+    "uvicorn>=0.55.0",
 ]
 
 [dependency-groups]

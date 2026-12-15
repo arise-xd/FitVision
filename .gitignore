@@ -298,3 +298,6 @@ app.*.map.json
 .env.*
 !.env.example
 !.env.sample
+
+# Local ML service state
+/data/ml_service/

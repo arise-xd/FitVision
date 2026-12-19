@@ -1,5 +1,6 @@
 package fitvision.pak.service;
 
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import tools.jackson.databind.ObjectMapper;
 import fitvision.pak.config.RabbitConfig;
 import fitvision.pak.database.entity.OutboxMessage;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class OutboxPublisher {
@@ -35,19 +37,36 @@ public class OutboxPublisher {
 
         for (OutboxMessage message : pendingMessages) {
             try {
-                AnalysisMessage analysisMessage = objectMapper.readValue(message.getPayload(), AnalysisMessage.class);
+                AnalysisMessage analysisMessage = objectMapper.readValue(
+                    message.getPayload(), AnalysisMessage.class);
 
-                // send to RabbitMQ
-                rabbitTemplate.convertAndSend(RabbitConfig.ANALYSIS_QUEUE, analysisMessage);
+                CorrelationData correlationData = new CorrelationData(message.getId().toString());
 
-                // marked it how sent
+                rabbitTemplate.convertAndSend(
+                    RabbitConfig.ANALYSIS_QUEUE,
+                    analysisMessage,
+                    correlationData
+                );
+
+                CorrelationData.Confirm confirm = correlationData.getFuture()
+                    .get(5, TimeUnit.SECONDS);
+
+                if (!confirm.ack()) {
+                    throw new RuntimeException("Message NACKed by broker: " + confirm.reason());
+                }
+
+                if (correlationData.getReturned() != null) {
+                    throw new RuntimeException("Message returned (unroutable): "
+                        + correlationData.getReturned().getReplyText());
+                }
+
                 message.setStatus("SENT");
                 outboxRepository.save(message);
+                System.out.println("Message sent and confirmed: " + message.getId());
 
-                System.out.println("Message sent to RabbitMQ from Outbox: " + analysisMessage.analysisId());
             } catch (Exception e) {
-                System.err.println("Failed to send message: " + message.getId() + ". Will retry.");
-                // stayed status PENDING, that will try again in next integration
+                System.err.println("Failed to send/confirm message " + message.getId()
+                    + ". Will retry. Error: " + e.getMessage());
             }
         }
     }

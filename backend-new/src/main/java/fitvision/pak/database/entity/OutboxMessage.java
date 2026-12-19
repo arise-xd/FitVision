@@ -15,17 +15,21 @@ public class OutboxMessage {
     @Getter
     @Setter
     private UUID id;
+
     @Getter
     @Setter
-    private String payload; // JSON строка
+    private String payload;
+
     @Getter
     @Setter
     private String status; // PENDING, SENT
+
     @Getter
     @Setter
     private LocalDateTime createdAt;
 
-    public OutboxMessage() {}
+    public OutboxMessage() {
+    }
 
     public OutboxMessage(UUID id, String payload, String status, LocalDateTime createdAt) {
         this.id = id;

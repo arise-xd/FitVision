@@ -3,6 +3,7 @@ package fitvision.pak.database.services;
 import fitvision.pak.dto.requests.MlResultCallback;
 import fitvision.pak.dto.response.AnalysisDetailsResponse;
 import fitvision.pak.dto.response.VideoUrlResponse;
+import fitvision.pak.exception.InvalidCallbackException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import fitvision.pak.database.entity.AnalysisTaskEntity;
@@ -147,8 +148,30 @@ public class AnalysisService {
 
     @Transactional
     public void processMlCallback(UUID id, MlResultCallback callback) {
+        if (callback == null || callback.status() == null) {
+            throw new InvalidCallbackException("Callback status is required");
+        }
+
+        if ("DONE".equals(callback.status())) {
+            if (callback.repetitionCount() == null || callback.repetitions() == null) {
+                throw new InvalidCallbackException(
+                    "For DONE status repetitionCount and repetitions are required"
+                );
+            }
+        } else if ("FAILED".equals(callback.status())) {
+            if (callback.error() == null) {
+                throw new InvalidCallbackException(
+                    "For FAILED status error object is required"
+                );
+            }
+        } else {
+            throw new InvalidCallbackException(
+                "Unsupported callback status: " + callback.status()
+            );
+        }
+
         AnalysisTaskEntity task = repository.findById(id)
-            .orElseThrow(() -> new TaskNotFoundException("Task not found"));
+            .orElseThrow(() -> new TaskNotFoundException("Task not found with id: " + id));
 
         if (task.getStatus() == AnalysisStatus.DONE || task.getStatus() == AnalysisStatus.FAILED) {
             return;
@@ -158,15 +181,18 @@ public class AnalysisService {
             try {
                 task.setResultJson(objectMapper.writeValueAsString(callback));
             } catch (Exception e) {
-                throw new RuntimeException("Failed to serialize result", e);
+                throw new RuntimeException("Failed to serialize ML result", e);
             }
             task.setStatus(AnalysisStatus.DONE);
         } else {
             task.setStatus(AnalysisStatus.FAILED);
-            if (callback.error() != null) {
+            if (callback.error().message() != null) {
                 task.setErrorMessage(callback.error().message());
+            } else {
+                task.setErrorMessage(callback.error().code());
             }
         }
+
         repository.save(task);
     }
 

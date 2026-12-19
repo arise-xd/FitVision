@@ -29,12 +29,12 @@ spring:
     username: fitvision_user
     password: fitvision_password
 aws:
-  endpoint: https://onstage-outgrow-ferocious.ngrok-free.dev # for ngrok
+  endpoint: https://vtxil-45-134-116-145.free.pinggy.net
   access-key: admin
   secret-key: admin123
   bucket: fitvision-uploads
   region: us-east-1
 ml:
   api:
-    url: http://localhost:8000
+    url: https://tinderbox-seventy-dedicate.ngrok-free.dev
     token: super-secret-internal-token

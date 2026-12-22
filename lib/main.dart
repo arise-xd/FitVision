@@ -1,18 +1,21 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'models.dart';
 import 'mock_api_service.dart';
-import 'analysis_api_service.dart';
 import 'camera_screen.dart';
 import 'app_theme.dart';
+import 'analysis_api_service.dart';
 
 void main() {
-  runApp(const FitVisionApp());
+  runApp(const FitVisionApp(showSplash: true));
 }
 
 class FitVisionApp extends StatelessWidget {
-  const FitVisionApp({super.key});
+  const FitVisionApp({super.key, this.showSplash = false});
+
+  final bool showSplash;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +23,142 @@ class FitVisionApp extends StatelessWidget {
       title: 'FitVision',
       debugShowCheckedModeBanner: false,
       theme: FitVisionTheme.dark,
-      home: const HomeScreen(),
+      home: showSplash ? const _LaunchScreen() : const HomeScreen(),
+    );
+  }
+}
+
+class _LaunchScreen extends StatefulWidget {
+  const _LaunchScreen();
+
+  @override
+  State<_LaunchScreen> createState() => _LaunchScreenState();
+}
+
+class _LaunchScreenState extends State<_LaunchScreen> {
+  static const _background = AssetImage('assets/fitvision_splash.png');
+  Timer? _timer;
+  bool _loadingStarted = false;
+  bool _showTitle = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loadingStarted) return;
+    _loadingStarted = true;
+    unawaited(_playIntro());
+  }
+
+  Future<void> _playIntro() async {
+    await precacheImage(_background, context, onError: (_, _) {});
+    if (!mounted) return;
+    setState(() => _showTitle = true);
+    _timer = Timer(const Duration(seconds: 2), () {
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 650),
+          pageBuilder: (_, _, _) => const HomeScreen(),
+          transitionsBuilder: (_, animation, _, child) => FadeTransition(
+            opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
+            child: child,
+          ),
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const lime = Color(0xFFD4FA53);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0C0A),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image(
+              image: _background,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              errorBuilder: (_, _, _) => const SizedBox.expand(),
+            ),
+            SafeArea(
+              minimum: const EdgeInsets.fromLTRB(28, 28, 28, 40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.asset(
+                      'assets/fitvision_mark.png',
+                      width: 50,
+                      height: 50,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  const Spacer(),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: _showTitle ? 1 : 0),
+                    duration: const Duration(milliseconds: 850),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, value, child) => Opacity(
+                      opacity: value,
+                      child: Transform.translate(
+                        offset: Offset(0, 14 * (1 - value)),
+                        child: child,
+                      ),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text.rich(
+                            TextSpan(
+                              text: 'Fit',
+                              children: [
+                                TextSpan(
+                                  text: 'Vision',
+                                  style: TextStyle(color: lime),
+                                ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: Color(0xFFF7F8F1),
+                              fontSize: 80,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -5,
+                              height: 0.98,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: 12),
+                        Text(
+                          'Анализ техники движений',
+                          style: TextStyle(
+                            color: Color(0xFFB8BBAF),
+                            fontSize: 15,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

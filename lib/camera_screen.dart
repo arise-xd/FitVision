@@ -22,6 +22,9 @@ class CameraScreen extends StatefulWidget {
 
 class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
+  static const _countdownSeconds = 10;
+  static const _recordingLimit = Duration(minutes: 2);
+
   CameraController? _controller;
   List<CameraDescription> _cameras = [];
   int _cameraIndex = 0;
@@ -31,8 +34,9 @@ class _CameraScreenState extends State<CameraScreen>
   String? _error;
   String? _notice;
   XFile? _video;
+  Timer? _countdown;
+  int? _secondsUntilRecording;
   Timer? _timer;
-  final Stopwatch _clock = Stopwatch();
   int _seconds = 0;
   // Serialize initialization, recording and lifecycle events to avoid disposing
   // a controller while a platform operation is still using it.
@@ -74,8 +78,8 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> _releaseCamera() async {
+    _cancelCountdown();
     _timer?.cancel();
-    _clock.stop();
     final controller = _controller;
     _controller = null;
     _recording = false;
@@ -124,6 +128,34 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
+  void _beginCountdown() {
+    if (!_foreground || _countdown != null) return;
+    setState(() {
+      _secondsUntilRecording = _countdownSeconds;
+      _error = null;
+      _notice = null;
+    });
+    _countdown = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final remaining = _countdownSeconds - timer.tick;
+      if (remaining > 0) {
+        setState(() => _secondsUntilRecording = remaining);
+        return;
+      }
+      timer.cancel();
+      _enqueue(() async {
+        if (_countdown != timer) return;
+        _cancelCountdown();
+        await _startRecording();
+      });
+    });
+  }
+
+  void _cancelCountdown() {
+    _countdown?.cancel();
+    _countdown = null;
+    _secondsUntilRecording = null;
+  }
+
   Future<void> _startRecording() async {
     final controller = _controller;
     if (!_foreground || controller == null || !controller.value.isInitialized) {
@@ -131,19 +163,18 @@ class _CameraScreenState extends State<CameraScreen>
     }
     await controller.startVideoRecording();
     if (!mounted) return;
-    _clock.reset();
-    _clock.start();
     setState(() {
       _recording = true;
       _seconds = 0;
       _error = null;
       _notice = null;
     });
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
-      setState(() => _seconds = _clock.elapsed.inSeconds);
-      if (_seconds >= 60) {
-        _timer?.cancel();
+      final limit = _recordingLimit.inSeconds;
+      setState(() => _seconds = timer.tick.clamp(0, limit));
+      if (timer.tick >= limit) {
+        timer.cancel();
         _enqueue(_stopRecording);
       }
     });
@@ -153,7 +184,6 @@ class _CameraScreenState extends State<CameraScreen>
     final controller = _controller;
     if (controller == null || !controller.value.isRecordingVideo) return;
     _timer?.cancel();
-    _clock.stop();
     try {
       final video = await controller.stopVideoRecording();
       if (!mounted) return;
@@ -182,6 +212,7 @@ class _CameraScreenState extends State<CameraScreen>
       });
     } else if (_foreground) {
       _foreground = false;
+      _cancelCountdown();
       _enqueue(() async {
         try {
           if (_recording) {
@@ -203,8 +234,8 @@ class _CameraScreenState extends State<CameraScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _cancelCountdown();
     _timer?.cancel();
-    _clock.stop();
     // Wait for any pending operation before disposing the camera.
     unawaited(_operations.then((_) => _releaseCamera()));
     super.dispose();
@@ -214,9 +245,9 @@ class _CameraScreenState extends State<CameraScreen>
   Widget build(BuildContext context) {
     final controller = _controller;
     final ready = controller != null && controller.value.isInitialized;
-    final time =
-        '${(_seconds ~/ 60).toString().padLeft(2, '0')}:'
-        '${(_seconds % 60).toString().padLeft(2, '0')}';
+    final countdown = _secondsUntilRecording;
+    final limit = _formatTime(_recordingLimit.inSeconds);
+    final time = _formatTime(_seconds);
     return PopScope(
       canPop: !_busy && !_recording,
       onPopInvokedWithResult: (didPop, _) {
@@ -243,7 +274,29 @@ class _CameraScreenState extends State<CameraScreen>
                   ),
                   child: Center(
                     child: ready
-                        ? CameraPreview(controller)
+                        ? Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              CameraPreview(controller),
+                              if (countdown != null)
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.black87,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Text(
+                                    '$countdown',
+                                    semanticsLabel:
+                                        'До начала записи $countdown секунд',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 40,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          )
                         : _busy
                         ? const CircularProgressIndicator()
                         : const Icon(
@@ -265,7 +318,7 @@ class _CameraScreenState extends State<CameraScreen>
                         Text(
                           _video != null
                               ? 'Видео записано · $time'
-                              : '$time / 01:00',
+                              : '$time / $limit',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(
@@ -277,7 +330,7 @@ class _CameraScreenState extends State<CameraScreen>
                         const SizedBox(height: 8),
                         const Text(
                           'Расположите телефон устойчиво: всё тело должно '
-                          'попадать в кадр. Запись до 1 минуты, без звука.',
+                          'попадать в кадр. Запись до 2 минут, без звука.',
                         ),
                         if (_notice != null) Text(_notice!),
                         if (_error != null)
@@ -315,15 +368,18 @@ class _CameraScreenState extends State<CameraScreen>
                                   }),
                             child: const Text('Перезаписать'),
                           ),
+                        ] else if (countdown != null) ...[
+                          TextButton(
+                            onPressed: () => setState(_cancelCountdown),
+                            child: const Text('Отменить отсчёт'),
+                          ),
                         ] else ...[
                           FilledButton.icon(
                             onPressed: _busy || !ready
                                 ? null
-                                : () => _enqueue(
-                                    _recording
-                                        ? _stopRecording
-                                        : _startRecording,
-                                  ),
+                                : _recording
+                                ? () => _enqueue(_stopRecording)
+                                : _beginCountdown,
                             icon: Icon(
                               _recording
                                   ? Icons.stop
@@ -366,4 +422,8 @@ class _CameraScreenState extends State<CameraScreen>
       ),
     );
   }
+
+  String _formatTime(int seconds) =>
+      '${(seconds ~/ 60).toString().padLeft(2, '0')}:'
+      '${(seconds % 60).toString().padLeft(2, '0')}';
 }

@@ -1,3 +1,6 @@
+# usage:
+# uv run scripts/build_dataset.py erroe_name /path/to/folder_with_2_folders
+
 import argparse
 import csv
 import sys

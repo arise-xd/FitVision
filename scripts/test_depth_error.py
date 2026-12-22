@@ -1,3 +1,6 @@
+# usage:
+# uv run scripts/test_depth_error.py /path/to/video
+
 import argparse
 import sys
 from pathlib import Path

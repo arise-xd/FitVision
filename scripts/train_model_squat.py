@@ -1,3 +1,6 @@
+# usage:
+# uv run scripts/train_model_squat.py error_name /path/to/dataset.csv
+
 import argparse
 import sys
 from pathlib import Path

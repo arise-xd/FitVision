@@ -128,6 +128,7 @@ void main() {
     expect(find.byKey(const Key('camera-preview')), findsOneWidget);
     expect(camera.audioEnabled, isFalse);
     await tester.tap(find.text('Начать запись'));
+    await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     expect(camera.starts, 1);
     expect(
@@ -161,12 +162,57 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('Камера ждёт 10 секунд и записывает до двух минут', (
+    tester,
+  ) async {
+    await openCamera(tester);
+    await tester.tap(find.text('Начать запись'));
+    await tester.pump();
+    expect(find.text('10'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
+    expect(find.text('1'), findsOneWidget);
+    expect(camera.starts, 0);
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(camera.starts, 1);
+    await tester.pump(const Duration(seconds: 119));
+    expect(find.text('01:59 / 02:00'), findsOneWidget);
+    expect(camera.stops, 0);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(camera.stops, 1);
+    expect(find.text('Видео записано · 02:00'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('Отсчёт можно отменить кнопкой или сворачиванием', (
+    tester,
+  ) async {
+    await openCamera(tester);
+    await tester.tap(find.text('Начать запись'));
+    await tester.pump();
+    await tester.tap(find.text('Отменить отсчёт'));
+    await tester.pump(const Duration(seconds: 10));
+    expect(camera.starts, 0);
+
+    await tester.tap(find.text('Начать запись'));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump(const Duration(seconds: 10));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(camera.starts, 0);
+    expect(find.text('Начать запись'), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('Можно сменить камеру и перезаписать ролик', (tester) async {
     await openCamera(tester);
     await tester.tap(find.text('Сменить камеру'));
     await tester.pumpAndSettle();
     expect(camera.openedCameras, ['back', 'front']);
     await tester.tap(find.text('Начать запись'));
+    await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Остановить запись'));
     await tester.pumpAndSettle();
@@ -183,6 +229,7 @@ void main() {
   ) async {
     await openCamera(tester);
     await tester.tap(find.text('Начать запись'));
+    await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pumpAndSettle();
@@ -206,6 +253,7 @@ void main() {
     camera.length = 100 * 1024 * 1024 + 1;
     await openCamera(tester);
     await tester.tap(find.text('Начать запись'));
+    await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Остановить запись'));
     await tester.pumpAndSettle();

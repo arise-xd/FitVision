@@ -1,17 +1,21 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'models.dart';
 import 'mock_api_service.dart';
 import 'camera_screen.dart';
 import 'app_theme.dart';
+import 'analysis_api_service.dart';
 
 void main() {
-  runApp(const FitVisionApp());
+  runApp(const FitVisionApp(showSplash: true));
 }
 
 class FitVisionApp extends StatelessWidget {
-  const FitVisionApp({super.key});
+  const FitVisionApp({super.key, this.showSplash = false});
+
+  final bool showSplash;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +23,142 @@ class FitVisionApp extends StatelessWidget {
       title: 'FitVision',
       debugShowCheckedModeBanner: false,
       theme: FitVisionTheme.dark,
-      home: const HomeScreen(),
+      home: showSplash ? const _LaunchScreen() : const HomeScreen(),
+    );
+  }
+}
+
+class _LaunchScreen extends StatefulWidget {
+  const _LaunchScreen();
+
+  @override
+  State<_LaunchScreen> createState() => _LaunchScreenState();
+}
+
+class _LaunchScreenState extends State<_LaunchScreen> {
+  static const _background = AssetImage('assets/fitvision_splash.png');
+  Timer? _timer;
+  bool _loadingStarted = false;
+  bool _showTitle = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loadingStarted) return;
+    _loadingStarted = true;
+    unawaited(_playIntro());
+  }
+
+  Future<void> _playIntro() async {
+    await precacheImage(_background, context, onError: (_, _) {});
+    if (!mounted) return;
+    setState(() => _showTitle = true);
+    _timer = Timer(const Duration(seconds: 2), () {
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 650),
+          pageBuilder: (_, _, _) => const HomeScreen(),
+          transitionsBuilder: (_, animation, _, child) => FadeTransition(
+            opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
+            child: child,
+          ),
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const lime = Color(0xFFD4FA53);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0C0A),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image(
+              image: _background,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              errorBuilder: (_, _, _) => const SizedBox.expand(),
+            ),
+            SafeArea(
+              minimum: const EdgeInsets.fromLTRB(28, 28, 28, 40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.asset(
+                      'assets/fitvision_mark.png',
+                      width: 50,
+                      height: 50,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  const Spacer(),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: _showTitle ? 1 : 0),
+                    duration: const Duration(milliseconds: 850),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, value, child) => Opacity(
+                      opacity: value,
+                      child: Transform.translate(
+                        offset: Offset(0, 14 * (1 - value)),
+                        child: child,
+                      ),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text.rich(
+                            TextSpan(
+                              text: 'Fit',
+                              children: [
+                                TextSpan(
+                                  text: 'Vision',
+                                  style: TextStyle(color: lime),
+                                ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: Color(0xFFF7F8F1),
+                              fontSize: 80,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -5,
+                              height: 0.98,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: 12),
+                        Text(
+                          'Анализ техники движений',
+                          style: TextStyle(
+                            color: Color(0xFFB8BBAF),
+                            fontSize: 15,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -32,7 +171,15 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const _backendUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://onstage-outgrow-ferocious.ngrok-free.dev',
+  );
+  final AnalysisApiService? _api = _backendUrl.isEmpty
+      ? null
+      : AnalysisApiService(Uri.parse(_backendUrl));
   String selectedView = 'front';
+  String? trackedSide;
   String? selectedFilePath;
   String? selectedFileName;
   bool isUploading = false;
@@ -118,6 +265,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _showErrorSnackBar("Пожалуйста, выберите видео файл");
       return;
     }
+    final api = _api;
+    if (api != null && trackedSide == null) {
+      _showErrorSnackBar('Выберите левую или правую ногу для анализа.');
+      return;
+    }
 
     setState(() {
       isUploading = true; // блокируем повторное нажатие кнопки
@@ -125,19 +277,29 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final request = AnalysisRequest(
       videoPath: selectedFilePath!,
+      videoName: selectedFileName,
+      trackedSide: trackedSide,
       exercise: 'squat',
       view: selectedView,
     );
 
     try {
-      final analysisId = await MockApiService.submitAnalysis(request);
+      final analysisId = await (api == null
+          ? MockApiService.submitAnalysis(request)
+          : api.submitAnalysis(request));
       if (!mounted) return;
-      Navigator.push(
+      final rerecord = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
-          builder: (context) => WaitingScreen(analysisId: analysisId),
+          builder: (context) => WaitingScreen(
+            analysisId: analysisId,
+            loadStatus: api == null
+                ? MockApiService.checkStatus
+                : (id, _) => api.checkStatus(id, request),
+          ),
         ),
       );
+      if (mounted && rerecord == true) await recordVideo();
     } catch (_) {
       if (mounted) {
         _showErrorSnackBar('Не удалось запустить анализ. Попробуйте ещё раз.');
@@ -186,6 +348,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
+            if (_api != null)
+              DropdownButtonFormField<String>(
+                initialValue: trackedSide,
+                decoration: const InputDecoration(
+                  labelText: 'Нога для анализа',
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'LEFT', child: Text('Левая')),
+                  DropdownMenuItem(value: 'RIGHT', child: Text('Правая')),
+                ],
+                onChanged: isUploading
+                    ? null
+                    : (value) => setState(() => trackedSide = value),
+              ),
             const SizedBox(height: 20),
 
             FilledButton.icon(
@@ -273,7 +449,8 @@ class _WaitingScreenState extends State<WaitingScreen> {
   Timer? _timer;
   int _pollCount = 0;
   bool _polling = false;
-  String _statusText = "Загрузка видео...";
+  String _statusText = 'Готовим видео к обработке...';
+  String? _failure;
 
   @override
   void initState() {
@@ -300,8 +477,8 @@ class _WaitingScreenState extends State<WaitingScreen> {
         });
 
         if (status == 'completed') {
-          _timer?.cancel();
           final result = AnalysisResult.fromJson(response['result']);
+          _timer?.cancel();
 
           if (!mounted) return;
           Navigator.pushReplacement(
@@ -310,6 +487,14 @@ class _WaitingScreenState extends State<WaitingScreen> {
               builder: (context) => ResultScreen(result: result),
             ),
           );
+        } else if (status == 'failed') {
+          _timer?.cancel();
+          final message = response['error'];
+          setState(() {
+            _failure = message is String && message.trim().isNotEmpty
+                ? message
+                : 'Не удалось проанализировать видео.';
+          });
         }
       } catch (e) {
         if (!mounted) return;
@@ -332,24 +517,43 @@ class _WaitingScreenState extends State<WaitingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Анализ выполнения')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 24),
-            Text(
-              _statusText,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+      body: _failure != null
+          ? Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Text(_failure!, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Перезаписать видео'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 24),
+                  Text(
+                    _statusText,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Это займет несколько секунд',
+                    style: TextStyle(color: FitVisionTheme.muted),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Это займет несколько секунд',
-              style: TextStyle(color: FitVisionTheme.muted),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -408,6 +612,8 @@ class ResultScreen extends StatelessWidget {
                 'Повторения:',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
+              if (result.repetitionCount case final count?)
+                Text('Всего повторений: $count'),
               const SizedBox(height: 10),
               ListView.builder(
                 shrinkWrap: true,
@@ -426,6 +632,8 @@ class ResultScreen extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 6),
+                          if (rep.bottomSec case final bottom?)
+                            Text('Нижняя точка: $bottomс'),
                           if (rep.assessment != 'completed')
                             Text(
                               rep.assessment == 'not_assessable'
@@ -435,7 +643,8 @@ class ResultScreen extends StatelessWidget {
                                 color: FitVisionTheme.muted,
                               ),
                             ),
-                          if (rep.assessment == 'completed' &&
+                          if (result.hasTechniqueFeedback &&
+                              rep.assessment == 'completed' &&
                               rep.detectedErrors.isEmpty)
                             const Text(
                               '✅ Ошибки не обнаружены, продолжайте в том же духе!',

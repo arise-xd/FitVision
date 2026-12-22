@@ -204,4 +204,18 @@ public class AnalysisService {
         S3Service.PresignedUrl presigned = s3Service.generateDownloadUrl(task.getVideoKey());
         return new VideoUrlResponse(presigned.url(), presigned.expiresAt());
     }
+
+    @Transactional
+    public void markFailedIfProcessing(UUID id, String reason) {
+        AnalysisTaskEntity task = repository.findById(id).orElse(null);
+        if (task == null) return;
+
+        if (task.getStatus() != AnalysisStatus.PROCESSING) {
+            return;
+        }
+
+        task.setStatus(AnalysisStatus.FAILED);
+        task.setErrorMessage(reason);
+        repository.save(task);
+    }
 }

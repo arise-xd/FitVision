@@ -495,7 +495,7 @@ class ResultScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           if (rep.bottomSec case final bottom?)
-                            Text('Нижняя точка: ${bottom}с'),
+                            Text('Нижняя точка: $bottomс'),
                           if (rep.assessment != 'completed')
                             Text(
                               rep.assessment == 'not_assessable'
